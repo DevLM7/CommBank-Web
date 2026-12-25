@@ -1,8 +1,11 @@
-import { faCalendarAlt } from '@fortawesome/free-regular-svg-icons'
+import { faCalendarAlt, faSmile } from '@fortawesome/free-regular-svg-icons'
 import { faDollarSign, IconDefinition } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { MaterialUiPickersDate } from '@material-ui/pickers/typings/date'
 import 'date-fns'
+import { BaseEmoji } from 'emoji-mart'
+import { TransparentButton } from '../../components/TransparentButton'
+import EmojiPicker from '../../components/EmojiPicker'
 import React, { useEffect, useState } from 'react'
 import styled from 'styled-components'
 import { updateGoal as updateGoalApi } from '../../../api/lib'
@@ -18,16 +21,21 @@ export function GoalManager(props: Props) {
 
   const goal = useAppSelector(selectGoalsMap)[props.goal.id]
 
+  const [icon, setIcon] = useState<string | null>(null)
+  const [emojiPickerIsOpen, setEmojiPickerIsOpen] = useState(false)
   const [name, setName] = useState<string | null>(null)
   const [targetDate, setTargetDate] = useState<Date | null>(null)
   const [targetAmount, setTargetAmount] = useState<number | null>(null)
 
   useEffect(() => {
+    setIcon(props.goal.icon ?? null)
+    setEmojiPickerIsOpen(false)
     setName(props.goal.name)
     setTargetDate(props.goal.targetDate)
     setTargetAmount(props.goal.targetAmount)
   }, [
     props.goal.id,
+    props.goal.icon,
     props.goal.name,
     props.goal.targetDate,
     props.goal.targetAmount,
@@ -37,11 +45,30 @@ export function GoalManager(props: Props) {
     setName(goal.name)
   }, [goal.name])
 
+  const addIconOnClick = (event: React.MouseEvent) => {
+    event.stopPropagation()
+    setEmojiPickerIsOpen((open) => !open)
+  }
+
+  const pickEmojiOnClick = async (emoji: BaseEmoji, event: React.MouseEvent) => {
+    event.stopPropagation()
+    if (!emoji.native) return
+    setIcon(emoji.native)
+    setEmojiPickerIsOpen(false)
+    const updatedGoal: Goal = { ...goal, icon: emoji.native }
+    dispatch(updateGoalRedux(updatedGoal))
+    const saved = await updateGoalApi(goal.id, updatedGoal)
+    if (!saved) {
+      setIcon(goal.icon ?? null)
+      dispatch(updateGoalRedux(goal))
+    }
+  }
+
   const updateNameOnChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const nextName = event.target.value
     setName(nextName)
     const updatedGoal: Goal = {
-      ...props.goal,
+      ...goal,
       name: nextName,
     }
     dispatch(updateGoalRedux(updatedGoal))
@@ -52,7 +79,7 @@ export function GoalManager(props: Props) {
     const nextTargetAmount = parseFloat(event.target.value)
     setTargetAmount(nextTargetAmount)
     const updatedGoal: Goal = {
-      ...props.goal,
+      ...goal,
       name: name ?? props.goal.name,
       targetDate: targetDate ?? props.goal.targetDate,
       targetAmount: nextTargetAmount,
@@ -65,7 +92,7 @@ export function GoalManager(props: Props) {
     if (date != null) {
       setTargetDate(date)
       const updatedGoal: Goal = {
-        ...props.goal,
+        ...goal,
         name: name ?? props.goal.name,
         targetDate: date ?? props.goal.targetDate,
         targetAmount: targetAmount ?? props.goal.targetAmount,
@@ -77,6 +104,24 @@ export function GoalManager(props: Props) {
 
   return (
     <GoalManagerContainer>
+      <AddIconButtonContainer shouldShow={icon == null}>
+        <TransparentButton onClick={addIconOnClick} aria-label="Add icon">
+          <FontAwesomeIcon icon={faSmile} size="2x" />
+          <AddIconButtonText>Add icon</AddIconButtonText>
+        </TransparentButton>
+      </AddIconButtonContainer>
+      <GoalIconContainer shouldShow={icon != null}>
+        <TransparentButton onClick={addIconOnClick} aria-label="Change icon">
+          <Icon>{icon}</Icon>
+        </TransparentButton>
+      </GoalIconContainer>
+      <EmojiPickerContainer
+        isOpen={emojiPickerIsOpen}
+        hasIcon={icon != null}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <EmojiPicker onClick={pickEmojiOnClick} />
+      </EmojiPickerContainer>
       <NameInput value={name ?? ''} onChange={updateNameOnChange} />
 
       <Group>
@@ -181,4 +226,27 @@ const StringInput = styled.input`
 
 const Value = styled.div`
   margin-left: 2rem;
+`
+
+const AddIconButtonContainer = styled.div<AddIconButtonContainerProps>`
+  display: ${(props) => (props.shouldShow ? 'flex' : 'none')};
+  margin-bottom: 1rem;
+`
+const AddIconButtonText = styled.span`
+  margin-left: 0.8rem;
+  color: ${({ theme }: { theme: Theme }) => theme.text};
+`
+const GoalIconContainer = styled.div<GoalIconContainerProps>`
+  display: ${(props) => (props.shouldShow ? 'flex' : 'none')};
+`
+const Icon = styled.h1`
+  font-size: 5.5rem;
+  cursor: pointer;
+`
+const EmojiPickerContainer = styled.div<EmojiPickerContainerProps>`
+  display: ${(props) => (props.isOpen ? 'flex' : 'none')};
+  position: absolute;
+  top: ${(props) => (props.hasIcon ? '10rem' : '2rem')};
+  left: 0;
+  z-index: 2;
 `
